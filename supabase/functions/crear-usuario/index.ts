@@ -96,6 +96,24 @@ Deno.serve(async (req) => {
       await admin.from("perfiles").update({ activo }).eq("id", id);
       return responder({ ok: true });
     }
+    case "eliminar": {
+      // Borrado definitivo: solo cuentas sin historial (al borrar, la base de datos borraría también sus marcaciones).
+      const { id } = datos as Record<string, string>;
+      if (!id) return responder({ error: "Falta la persona." }, 400);
+      if (id === yo.user.id) return responder({ error: "No puedes eliminar tu propia cuenta." }, 403);
+      const fuera = await alcance(id); if (fuera) return responder({ error: fuera }, 403);
+      const { data: p } = await admin.from("perfiles").select("nombre,es_admin").eq("id", id).maybeSingle();
+      if (!p) return responder({ error: "La persona no existe." }, 404);
+      if (p.es_admin) return responder({ error: "Esta cuenta es de administración. Quítale primero la administración." }, 403);
+      const contar = async (tabla: string, col: string) => (await admin.from(tabla).select("*", { count: "exact", head: true }).eq(col, id)).count ?? 0;
+      const [marcas, solicitudes, revisadas, comunicados] = await Promise.all([
+        contar("marcas", "persona_id"), contar("solicitudes", "persona_id"), contar("solicitudes", "revisado_por"), contar("comunicados", "autor_id"),
+      ]);
+      const historial = [marcas && `${marcas} marcaciones`, solicitudes && `${solicitudes} solicitudes`, revisadas && `${revisadas} solicitudes revisadas`, comunicados && `${comunicados} comunicados`].filter(Boolean);
+      if (historial.length) return responder({ error: `${p.nombre} tiene historial (${historial.join(", ")}). Para no perderlo, desactiva la cuenta en lugar de eliminarla.` }, 409);
+      const { error } = await admin.auth.admin.deleteUser(id);   // borra también su perfil, malla y horario
+      return error ? responder({ error: error.message }, 400) : responder({ ok: true });
+    }
     default:
       return responder({ error: "Acción desconocida." }, 400);
   }

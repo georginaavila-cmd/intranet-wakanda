@@ -336,6 +336,7 @@ function guiaView() {
       <ul><li><b>Crear:</b> nombre, correo corporativo, sede, área y rol. La contraseña temporal se muestra <b>una sola vez</b>: cópiala y entrégala en privado. La persona la cambia al primer ingreso.</li>
       <li><b>Nueva contraseña:</b> para quien la olvidó.</li>
       <li><b>Desactivar:</b> cuando alguien sale de la empresa. Su historial se conserva y se puede reactivar.</li>
+      <li><b>Eliminar definitivamente:</b> solo para cuentas sin historial, por ejemplo una creada por error o con el correo equivocado. Si la persona ya marcó, hizo solicitudes o publicó comunicados, la intranet no deja borrarla: desactívala.</li>
       <li><b>Rol Supervisor:</b> tiene los mismos permisos que la gerencia (ve y maneja todo) y, además, crea y administra las cuentas de colaboradores. Las cuentas de gerencia y administración solo las cambia la administración.</li></ul>` : ''}
       <p><b>Solicitudes.</b> En <b>Solicitudes</b> activas o apagas el módulo para todo el equipo y asignas los <b>revisores</b>: quién puede ver, aprobar y rechazar, por sede y por tipo (por ejemplo, contabilidad para incapacidades). Las directoras solo revisan si las asignas. Nadie aprueba sus propias solicitudes.</p>
       <p><b>Seguridad de la marcación.</b> En el menú de tu nombre, <b>Seguridad de la marcación</b>: registra la IP de la oficina (control 1, evita marcar desde la casa o con datos del celular) y autoriza cada computador de la oficina (control 2, evita marcar con el celular aunque esté en el Wi-Fi). Activa los controles cuando todo esté registrado. Si cambia la IP de la oficina, allí mismo verás el aviso y podrás registrar la nueva con un clic.</p>
@@ -357,6 +358,7 @@ function guiaView() {
       <ul><li><b>Crear:</b> nombre, correo corporativo, sede y área. La contraseña temporal se muestra <b>una sola vez</b>: cópiala y entrégala en privado. La persona la cambia al primer ingreso.</li>
       <li><b>Nueva contraseña:</b> para quien la olvidó.</li>
       <li><b>Desactivar:</b> cuando alguien sale de la empresa. Su historial se conserva y se puede reactivar.</li>
+      <li><b>Eliminar definitivamente:</b> solo para cuentas sin historial, por ejemplo una creada por error o con el correo equivocado. Si la persona ya marcó, hizo solicitudes o publicó comunicados, la intranet no deja borrarla: desactívala.</li>
       <li>También puedes cambiar la sede y el área de los colaboradores.</li></ul>
       <p><b>Malla de horarios.</b> En <b>Malla</b> puedes asignar el turno de cada persona, en todas las sedes, y usar <b>Copiar la semana anterior</b>. Debajo de la malla, en <b>Turnos</b>, también puedes ajustar el nombre y los horarios de cada turno de cualquier sede.</p>
       <p>Las cuentas de directoras, gerentes, administración y la tuya propia solo las cambia la administración.</p>` },
@@ -1165,7 +1167,8 @@ function equipoView() {
         <td><span class="chip ${x.activo ? 'ok' : 'mute'}">${x.activo ? 'Activa' : 'Desactivada'}</span></td>
         <td class="acc">${yo ? '<span class="hint">Tu cuenta</span>' : !ed ? '<span class="hint">Solo administración</span>' : `<button class="btn ghost sm" type="button" data-editar-persona="${x.id}">Editar</button>
           <button class="btn ghost sm" type="button" data-restablecer="${x.id}">Nueva contraseña</button>
-          <button class="btn sm ${x.activo ? 'danger' : 'ghost'}" type="button" data-activar="${x.id}|${x.activo ? 'desactivar' : 'reactivar'}">${x.activo ? 'Desactivar' : 'Reactivar'}</button>`}</td></tr>`; }).join('')}
+          <button class="btn sm ${x.activo ? 'danger' : 'ghost'}" type="button" data-activar="${x.id}|${x.activo ? 'desactivar' : 'reactivar'}">${x.activo ? 'Desactivar' : 'Reactivar'}</button>
+          ${x.es_admin ? '' : `<button class="btn sm danger" type="button" data-eliminar="${x.id}" title="Solo para cuentas sin historial, por ejemplo creadas por error">${ico('trash')} Eliminar definitivamente</button>`}`}</td></tr>`; }).join('')}
       </tbody></table></div></section>`;
 }
 async function funcionCuentas(cuerpo) {
@@ -1838,6 +1841,16 @@ document.addEventListener('click', async e => {
     const x = persona(b.dataset.restablecer), clave = claveTemporal();
     ocupado(b, true);
     try { await funcionCuentas({ accion: 'restablecer', id: x.id, contrasena: clave }); S.equipo.claveNueva = { titulo: 'Contraseña restablecida', nombre: x.nombre, correo: x.correo, clave }; render(); window.scrollTo(0, 0); }
+    catch (err) { ocupado(b, false); toast(errorTexto(err)); }
+    return;
+  }
+  if (b.dataset.eliminar) {
+    const x = persona(b.dataset.eliminar);
+    const r = prompt(`Vas a eliminar para siempre la cuenta de ${x.nombre} (${x.correo}). No se puede deshacer.\n\nSolo se puede si no tiene marcaciones, solicitudes ni comunicados; si los tiene, desactívala.\n\nPara confirmar escribe ELIMINAR`);
+    if (r === null) return;
+    if (r.trim().toUpperCase() !== 'ELIMINAR') { toast('No se eliminó: no escribiste ELIMINAR.'); return; }
+    ocupado(b, true);
+    try { await funcionCuentas({ accion: 'eliminar', id: x.id }); S.equipo.editando = null; if (S.equipo.claveNueva && S.equipo.claveNueva.correo === x.correo) S.equipo.claveNueva = null; await recargarPersonas(); render(); toast(`La cuenta de ${x.nombre} se eliminó.`); }
     catch (err) { ocupado(b, false); toast(errorTexto(err)); }
     return;
   }
