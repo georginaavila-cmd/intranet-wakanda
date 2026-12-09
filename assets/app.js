@@ -560,7 +560,10 @@ function mallaView() {
 }
 function semanaMallaView() {
   const lunes = S.malla.lunes, hoy = fechaEn(miTz());
-  const gente = S.personas.filter(x => x.activo && x.marca_jornada !== false && (S.malla.sede === 0 || x.sede_id === S.malla.sede)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  // Solo quien tiene horario esa semana (horario fijo o cambios puntuales); así la malla no se llena de filas vacías.
+  const base = S.personas.filter(x => x.activo && x.marca_jornada !== false && (S.malla.sede === 0 || x.sede_id === S.malla.sede));
+  const gente = base.filter(x => S.malla.filas.some(y => y.persona_id === x.id)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const sinHorario = base.filter(x => !gente.includes(x) && x.rol !== 'gerente').sort((a, b) => a.nombre.localeCompare(b.nombre));
   const usados = [];
   const fila = x => `<tr>${personaTd(x)}${DIAS.map((_, i) => {
     const f = sumarDias(lunes, i), r = S.malla.filas.find(y => y.persona_id === x.id && y.fecha === f), t = r ? turno(r.turno_id) : null;
@@ -575,10 +578,15 @@ function semanaMallaView() {
     <div class="card tablewrap"><table class="malla"><thead><tr><th>Persona</th>${DIAS.map((d, i) => { const f = sumarDias(lunes, i); return `<th class="${f === hoy ? 'today' : ''}">${d} ${Number(f.slice(8))}</th>`; }).join('')}</tr></thead>
       <tbody>${filas || '<tr><td colspan="7" class="vacio">No hay personas en esta sede todavía.</td></tr>'}</tbody></table></div>
     ${leyendaTurnos(usados)}
+    ${sinHorario.length ? `<p class="hint" style="margin:6px 0 0">Sin horario asignado (no aparecen en la malla): ${sinHorario.map(x => esc(x.nombre)).join(', ')}.${editaMalla(P().sede_id) || P().rol === 'supervisor' ? ' Asígnalo en <b>Horario fijo</b> → <b>Agregar persona</b>.' : ''}</p>` : ''}
     ${editaMalla(P().sede_id) || P().rol === 'supervisor' ? '<p class="hint" style="margin:6px 0 0">Las celdas con borde verde son cambios puntuales de ese día. Para quitarlos, tócalas y elige "Volver al horario fijo".</p>' : ''}`;
 }
 function horarioFijoView() {
-  const gente = S.personas.filter(x => x.activo && x.marca_jornada !== false && editaMalla(x.sede_id) && (S.malla.sede === 0 || x.sede_id === S.malla.sede)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const todos = S.personas.filter(x => x.activo && x.marca_jornada !== false && editaMalla(x.sede_id) && (S.malla.sede === 0 || x.sede_id === S.malla.sede));
+  // Solo quien tiene horario fijo, más las personas que se acaban de agregar para asignarles uno.
+  const agregados = S.malla.agregados || [];
+  const gente = todos.filter(x => S.malla.base.some(b => b.persona_id === x.id) || agregados.includes(x.id)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const libres = todos.filter(x => !gente.includes(x)).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const usados = [];
   const fila = x => `<tr>${personaTd(x)}${[1, 2, 3, 4, 5, 6].map(d => {
     const b = S.malla.base.find(y => y.persona_id === x.id && y.dia === d), t = b ? turno(b.turno_id) : null;
@@ -586,8 +594,10 @@ function horarioFijoView() {
     return `<td>${celdaTurno({ clave: `b|${x.id}|${d}`, t: t || (S.malla.base.some(y => y.persona_id === x.id) ? { nombre: 'Descanso', codigo: 'D' } : null), edita: true,
       opciones: S.turnos.filter(y => y.sede_id === x.sede_id && y.activo && y.entrada), vacio: 'Descanso' })}</td>`;
   }).join('')}</tr>`;
-  return `<div class="card tablewrap"><table class="malla"><thead><tr><th>Persona</th>${DIAS.map(d => `<th>${d}</th>`).join('')}</tr></thead>
-    <tbody>${porArea(gente, fila, 7) || '<tr><td colspan="7" class="vacio">No hay personas.</td></tr>'}</tbody></table></div>${leyendaTurnos(usados)}`;
+  const agregar = libres.length ? `<div class="toolbar" style="margin:0 0 12px"><select id="mAgregar" aria-label="Persona sin horario"><option value="">Agregar persona al horario fijo…</option>${libres.map(x => `<option value="${x.id}">${esc(x.nombre)}${x.rol === 'gerente' ? ' (gerencia)' : ''}</option>`).join('')}</select>
+      <span class="hint">${libres.length} ${libres.length === 1 ? 'persona sin' : 'personas sin'} horario fijo. Elige una y asígnale el turno de cada día.</span></div>` : '';
+  return `${agregar}<div class="card tablewrap"><table class="malla"><thead><tr><th>Persona</th>${DIAS.map(d => `<th>${d}</th>`).join('')}</tr></thead>
+    <tbody>${porArea(gente, fila, 7) || '<tr><td colspan="7" class="vacio">No hay personas con horario fijo.</td></tr>'}</tbody></table></div>${leyendaTurnos(usados)}`;
 }
 function turnosView() {
   const sedesEd = S.sedes.filter(s => editaMalla(s.id));
@@ -1968,6 +1978,7 @@ document.addEventListener('change', async e => {
       await pjGuardar('proyectos', S.pj.editProyecto, { [campo]: v }); return;
     }
     if (el.id === 'pjFiltroResp') { S.pj.filtroResp = el.value; render(); return; }
+    if (el.id === 'mAgregar') { if (el.value) { S.malla.agregados = [...(S.malla.agregados || []), el.value]; render(); toast('Asígnale el turno de cada día tocando las celdas de su fila.'); } return; }
     if (el.id === 'pjFiltroPj') { S.pj.filtroPj = el.value; render(); return; }
     if (el.id === 'pjResp') { const x = document.getElementById('pjRespExt'); x.hidden = el.value !== '__ext'; if (!x.hidden) x.focus(); return; }
     if (el.dataset.celda) {
