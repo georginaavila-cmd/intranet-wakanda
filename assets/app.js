@@ -340,6 +340,7 @@ function guiaView() {
       <li><b>Rol Supervisor:</b> tiene los mismos permisos que la gerencia (ve y maneja todo) y, además, crea y administra las cuentas de colaboradores. Las cuentas de gerencia y administración solo las cambia la administración.</li></ul>` : ''}
       <p><b>Solicitudes.</b> En <b>Solicitudes</b> activas o apagas el módulo para todo el equipo y asignas los <b>revisores</b>: quién puede ver, aprobar y rechazar, por sede y por tipo (por ejemplo, contabilidad para incapacidades). Las directoras solo revisan si las asignas. Nadie aprueba sus propias solicitudes.</p>
       <p><b>Seguridad de la marcación.</b> En el menú de tu nombre, <b>Seguridad de la marcación</b>: registra la IP de la oficina (control 1, evita marcar desde la casa o con datos del celular) y autoriza cada computador de la oficina (control 2, evita marcar con el celular aunque esté en el Wi-Fi). Activa los controles cuando todo esté registrado. Si cambia la IP de la oficina, allí mismo verás el aviso y podrás registrar la nueva con un clic.</p>
+      <p><b>Almuerzo y permisos en los cálculos.</b> El almuerzo se mide desde la hora real en que la persona marca la salida a almorzar, aunque salga antes o después de lo que dice su horario: debe volver dentro del tiempo de almuerzo de su turno (más la tolerancia). Los permisos por horas aprobados corren la hora esperada: si el permiso cubre el inicio del turno, se espera la entrada al terminar el permiso; si cubre el final, la salida al empezar; si cubre toda la jornada, el día cuenta como permiso.</p>
       <p><b>Asistencia a Excel.</b> En <b>Asistencia</b>, el botón <b>Exportar a Excel</b> pide un rango de fechas (o <b>Este mes</b> / <b>Mes pasado</b>) y descarga una fila por persona y por día con turno, horas, estado y novedades. Incluye a todos los colaboradores, también a quien no tiene horario fijo (sale como "Sin turno"), y verifica que no falte ninguno. Las personas con rol gerente solo aparecen si tienen horario asignado.</p>
       <p><b>Informes.</b> Ves ambas sedes o una sola, con los indicadores del mes, la gráfica por día, el ranking de llegadas tarde y la confirmación de comunicados.</p>` },
     { id: 'g-proyectos', t: 'Proyectos (tablero de gerencia)', si: esGerencia(), html: `
@@ -402,14 +403,35 @@ function evaluar(paso, realMin, t, marcas) {
   if (paso === 'salida_almuerzo') return ['mute', 'Registrado'];
   if (paso === 'regreso_almuerzo') {
     const sal = marcas.salida_almuerzo; if (sal == null) return null;
+    // Se mide desde la hora real en que salió, aunque haya salido antes o después de lo que dice el horario.
     const dur = realMin - sal, perm = toMin(t.regreso_almuerzo) - toMin(t.salida_almuerzo);
-    return dur > perm + T.almuerzo ? ['warn', `Almuerzo ${dur} min`] : ['ok', `Almuerzo ${dur} min`];
+    return dur > perm + T.almuerzo ? ['warn', `Almuerzo ${dur} min (+${dur - perm})`] : ['ok', `Almuerzo ${dur} min`];
   }
   const d = realMin - toMin(t.salida);
   if (d < 0) return ['warn', `Salió ${-d} min antes`];
   if (d > 30) return ['info', `${d} min extra`];
   return ['ok', 'A tiempo'];
 }
+// Permiso por horas aprobado de una persona en una fecha → { d, h } en minutos (los de día completo van aparte).
+function permisoHoras(lista, pid, fecha) {
+  const p = (lista || []).find(x => x.persona_id === pid && x.hora_desde && x.hora_hasta && (x.estado == null || x.estado === 'aprobada') && x.desde <= fecha && fecha <= x.hasta);
+  if (!p) return null; let d = toMin(p.hora_desde), h = toMin(p.hora_hasta); if (h < d) [d, h] = [h, d]; return { d, h };
+}
+const minTxt = v => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
+const permisoTxt = pm => `Permiso ${minTxt(pm.d)}–${minTxt(pm.h)}`;
+// Turno del día ajustado al permiso: si cubre el inicio, la entrada se espera al terminar el permiso;
+// si cubre el final, la salida se espera al empezar; si cubre toda la jornada, el día es de permiso (total).
+function turnoConPermiso(t, pm) {
+  if (!t || !t.entrada || !pm) return { t, pm: null, total: false };
+  const E = toMin(t.entrada), Sx = toMin(t.salida);
+  if (pm.d <= E + 15 && pm.h >= Sx - 15) return { t, pm, total: true };
+  const x = { ...t };
+  if (pm.d <= E + 15 && pm.h > E) x.entrada = minTxt(pm.h) + ':00';
+  if (pm.h >= Sx - 15 && pm.d < Sx) x.salida = minTxt(pm.d) + ':00';
+  return { t: x, pm, total: false };
+}
+// Hora a la que debe volver del almuerzo: la salida real a almorzar + el tiempo de almuerzo del turno.
+const regresoEsperado = (t, m) => t && t.salida_almuerzo && t.regreso_almuerzo && m.salida_almuerzo != null ? m.salida_almuerzo + toMin(t.regreso_almuerzo) - toMin(t.salida_almuerzo) : null;
 function inicioView() {
   const p = P(), tz = miTz(), h = Number(horaEn(tz).slice(0, 2));
   const saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
@@ -422,7 +444,8 @@ function inicioView() {
       <div class="col">${comunicadosMini()}${moduloSol() ? misSolicitudesMini() : ''}${semanaView()}</div></div>`;
 }
 function paseView() {
-  const p = P(), tz = miTz(), t = S.hoy.malla ? turno(S.hoy.malla.turno_id) : null;
+  const p = P(), tz = miTz();
+  const { t, pm, total } = turnoConPermiso(S.hoy.malla ? turno(S.hoy.malla.turno_id) : null, permisoHoras((S.sol.lista || []).filter(x => x.persona_id === p.id), p.id, S.hoy.fecha));
   const m = Object.fromEntries(S.hoy.marcas.map(x => [x.tipo, toMin(horaEn(tz, new Date(x.hora)))]));
   const [hh, mm] = horaEn(tz).split(':');
   const stub = `<div class="stub"><div class="eyebrow">Pase de jornada</div><div class="who">${esc(p.nombre)}</div>
@@ -445,17 +468,19 @@ function paseView() {
   const sig = pasos.find(x => m[x.k] == null);
   const legs = pasos.map(x => {
     const real = m[x.k], ev = real != null ? evaluar(x.k, real, t, m) : null;
-    const plan = t && t[x.plan] ? hhmm(t[x.plan]) : null;
+    const reg = x.k === 'regreso_almuerzo' && real == null ? regresoEsperado(t, m) : null;
+    const plan = reg != null ? `Debes volver ${minTxt(reg)}` : t && t[x.plan] ? `Programado ${hhmm(t[x.plan])}` : null;
     return `<div class="leg ${real != null ? 'done' : x === sig ? 'next' : ''}"><div class="dot">${ico(real != null ? 'check' : x.ico)}</div>
       <div class="code">${x.code}</div><div class="lbl">${x.lbl}</div>
       <div class="real num">${real != null ? `${String(Math.floor(real / 60)).padStart(2, '0')}:${String(real % 60).padStart(2, '0')}` : '—'}</div>
-      ${plan ? `<div class="plan num">Programado ${plan}</div>` : ''}${ev ? `<span class="chip ${ev[0]}">${ev[1]}</span>` : ''}</div>`;
+      ${plan ? `<div class="plan num">${plan}</div>` : ''}${ev ? `<span class="chip ${ev[0]}">${ev[1]}</span>` : ''}</div>`;
   }).join('');
   const accion = sig ? `<button class="mark-btn" type="button" data-marcar="${sig.k}">${ico(sig.ico)} ${sig.btn}</button>`
     : `<span class="chip ok" style="font-size:14px;padding:6px 14px">${ico('check')} Jornada completa</span>`;
+  const avisoPermiso = pm ? `<div class="notice" style="margin:0">${ico('clock')}<div><b>Tienes un permiso aprobado hoy de ${minTxt(pm.d)} a ${minTxt(pm.h)}.</b> ${total ? 'Cubre toda tu jornada: hoy no tienes que marcar.' : `Tu horario de hoy queda de ${hhmm(t.entrada)} a ${hhmm(t.salida)}.`}</div></div>` : '';
   const sinMalla = !t ? `<div class="notice" style="margin:0">${ico('alert')}<div>Tu turno de hoy todavía no está en la malla. Puedes marcar igual; tu líder lo verá en la asistencia.</div></div>` : '';
   const ipOn = controlActivo('validar_ip') || controlActivo('validar_equipo'), bloq = motivoLocal();
-  return `<section class="card pass" aria-label="Pase de jornada">${stub}<div class="pass-body">${sinMalla}
+  return `<section class="card pass" aria-label="Pase de jornada">${stub}<div class="pass-body">${avisoPermiso}${sinMalla}
       <div class="legs">${legs}</div>
       ${bloq && sig ? `<div class="notice" style="margin:0;border-color:#f2b8b5;background:#fdecea">${ico('alert')}<div><b>Desde este dispositivo no se puede marcar.</b> ${esc(bloq)}</div></div>` : ''}
       <div class="action">${accion}<div class="where">${ico('shield')} ${ipOn ? `Solo desde ${controlActivo('validar_equipo') ? 'computadores autorizados de ' : ''}la oficina ${esc(sede(p.sede_id).nombre)}` : 'La hora la pone el servidor'}</div></div></div></section>`;
@@ -586,8 +611,8 @@ async function cargarAsistencia() {
     q(sb.from('marcas').select('persona_id,fecha,tipo,hora').in('fecha', fechas))
   ]);
   const desde = fechas.slice().sort()[0], hasta = fechas.slice().sort().pop();
-  const { data: aus } = await sb.rpc('ausencias_aprobadas', { p_desde: desde, p_hasta: hasta });
-  S.asistencia = { malla, marcas, ausencias: aus || [] };
+  const [{ data: aus }, { data: perm }] = await Promise.all([sb.rpc('ausencias_aprobadas', { p_desde: desde, p_hasta: hasta }), sb.rpc('permisos_por_horas', { p_desde: desde, p_hasta: hasta })]);
+  S.asistencia = { malla, marcas, ausencias: aus || [], permisos: perm || [] };
 }
 function estadoPersona(x) { return estadoEn(x, diaAsistencia(sede(x.sede_id).zona_horaria), S.asistencia); }
 // Estado de una persona en un día, con los datos A = { malla, marcas, ausencias }.
@@ -595,16 +620,24 @@ function estadoEn(x, hoy, A) {
   // En días pasados el día ya cerró (cuenta como si fueran las 24:00); en días futuros aún no empieza.
   const tz = sede(x.sede_id).zona_horaria, hoyReal = fechaEn(tz);
   const ahora = hoy < hoyReal ? 24 * 60 : hoy > hoyReal ? -1 : toMin(horaEn(tz));
-  const r = A.malla.find(y => y.persona_id === x.id && y.fecha === hoy), t = r ? turno(r.turno_id) : null;
+  const r = A.malla.find(y => y.persona_id === x.id && y.fecha === hoy);
+  const { t, pm, total } = turnoConPermiso(r ? turno(r.turno_id) : null, permisoHoras(A.permisos, x.id, hoy));
   const m = Object.fromEntries(A.marcas.filter(y => y.persona_id === x.id && y.fecha === hoy).map(y => [y.tipo, toMin(horaEn(tz, new Date(y.hora)))]));
   let est;
   const aus = (A.ausencias || []).find(a => a.persona_id === x.id && a.desde <= hoy && hoy <= a.hasta);
   if (aus) est = ['info', TIPOS[aus.tipo].estado];
+  else if (total) est = ['info', permisoTxt(pm)];
   else if (t && !t.entrada) est = ['mute', t.nombre];
+  else if (m.entrada == null && pm && ahora < toMin(t.entrada) && pm.d <= ahora + 15) est = ['info', `Con permiso hasta ${minTxt(pm.h)}`];
   else if (m.entrada == null) est = !t ? (ahora > 12 * 60 ? ['bad', 'Sin turno ni marca'] : ['mute', 'Sin turno']) : ahora < toMin(t.entrada) ? ['mute', 'Aún no inicia'] : ahora > toMin(t.entrada) + 15 ? ['bad', 'Sin marcar entrada'] : ['info', 'Por llegar'];
   else if (!t) est = ['info', 'Marcó sin horario asignado'];
-  else { est = ['ok', 'Al día']; for (const p of PASOS) if (m[p.k] != null) { const ev = evaluar(p.k, m[p.k], t, m); if (ev && ev[0] === 'warn') est = ev; } }
-  return { t, m, est };
+  else {
+    est = ['ok', 'Al día']; for (const p of PASOS) if (m[p.k] != null) { const ev = evaluar(p.k, m[p.k], t, m); if (ev && ev[0] === 'warn') est = ev; }
+    // Sigue en almuerzo y ya pasó su tiempo (contado desde la hora real en que salió).
+    const reg = regresoEsperado(t, m);
+    if (hoy === hoyReal && reg != null && m.regreso_almuerzo == null && ahora > reg + tol().almuerzo) est = ['warn', `Almuerzo excedido ${ahora - reg} min`];
+  }
+  return { t, m, est, pm };
 }
 function asistenciaView() {
   const gente = S.personas.filter(x => x.activo && marcaAsistencia(x, S.asistencia.malla) && lideraSede(x.sede_id));
@@ -612,7 +645,8 @@ function asistenciaView() {
   const cnt = k => filas.filter(f => f.est[0] === k).length;
   const fmt = v => v == null ? '' : `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
   const celda = (f, p) => { if (f.t && f.t.entrada && p.plan && !f.t[p.plan]) return '<td class="hint">—</td>'; const v = f.m[p.k];
-    if (v == null) return `<td><span class="hint num">${f.t && f.t[p.plan] ? hhmm(f.t[p.plan]) : ''}</span></td>`;
+    if (v == null) { const reg = p.k === 'regreso_almuerzo' ? regresoEsperado(f.t, f.m) : null;
+      return `<td><span class="hint num">${reg != null ? `Debe volver ${minTxt(reg)}` : f.t && f.t[p.plan] ? hhmm(f.t[p.plan]) : ''}</span></td>`; }
     const ev = evaluar(p.k, v, f.t, f.m); return `<td><b class="num" style="color:var(--navy)">${fmt(v)}</b>${ev && (ev[0] === 'warn' || ev[0] === 'info') ? ` <span class="chip ${ev[0]}">${ev[1]}</span>` : ''}</td>`; };
   const kpi = (c, n, l, i) => `<div class="card kpi"><span class="sq ${c}">${ico(i)}</span><div><b class="num">${n}</b><br><span>${l}</span></div></div>`;
   const hoyR = fechaEn(miTz()), dia = S.asisDia || hoyR, esHoy = dia === hoyR;
@@ -630,7 +664,7 @@ function asistenciaView() {
     <div class="kpis">${kpi('ok', cnt('ok'), 'Al día', 'check')}${kpi('warn', cnt('warn'), 'Con novedad', 'alert')}${kpi('bad', cnt('bad'), 'Sin marcar entrada', 'x')}${kpi('mute', cnt('mute') + cnt('info'), 'Descanso o por llegar', 'moon')}</div>
     <div class="card tablewrap"><table><thead><tr><th>Persona</th><th>Turno</th><th>Entrada</th><th>Sale a almorzar</th><th>Regresa</th><th>Salida</th><th>Estado</th></tr></thead><tbody>
       ${filas.map(f => `<tr><td><div class="person"><div class="avatar soft">${initials(f.x.nombre)}</div><div><b>${esc(f.x.nombre)}</b><small>${esc(area(f.x.area_id).nombre)} · ${esc(sede(f.x.sede_id).nombre)}${S.asistencia.malla.some(r => r.persona_id === f.x.id) ? '' : ' · <span style="color:var(--bad)">sin horario fijo</span>'}</small></div></div></td>
-        <td><span class="chip ${claseTurno(f.t)}">${f.t ? esc(f.t.nombre) : 'Sin turno'}</span>${f.t && f.t.entrada ? `<div class="hint num">${hhmm(f.t.entrada)}–${hhmm(f.t.salida)}</div>` : ''}</td>
+        <td><span class="chip ${claseTurno(f.t)}">${f.t ? esc(f.t.nombre) : 'Sin turno'}</span>${f.t && f.t.entrada ? `<div class="hint num">${hhmm(f.t.entrada)}–${hhmm(f.t.salida)}</div>` : ''}${f.pm ? `<div><span class="chip info">${permisoTxt(f.pm)}</span></div>` : ''}</td>
         ${PASOS.map(p => celda(f, p)).join('')}<td><span class="chip ${f.est[0]}">${esc(f.est[1])}</span></td></tr>`).join('') || '<tr><td colspan="7" class="vacio">No hay personas en tu sede todavía.</td></tr>'}
     </tbody></table></div>`;
 }
@@ -946,13 +980,14 @@ async function cargarInforme() {
   if (!S.inf.mes) { const ms = mesesDisponibles(); S.inf.mes = Number(fechaEn(miTz()).slice(8)) <= 5 ? ms[1] : ms[0]; }
   if (!esGerencia()) S.inf.sede = P().sede_id;
   const { desde, hasta } = periodo();
-  const [malla, marcas, ausR] = await Promise.all([
+  const [malla, marcas, ausR, permR] = await Promise.all([
     mallaEfectiva(desde, hasta),
     todas(() => sb.from('marcas').select('persona_id,fecha,tipo,hora').gte('fecha', desde).lte('fecha', hasta).order('fecha')),
-    sb.rpc('ausencias_aprobadas', { p_desde: desde, p_hasta: hasta })
+    sb.rpc('ausencias_aprobadas', { p_desde: desde, p_hasta: hasta }),
+    sb.rpc('permisos_por_horas', { p_desde: desde, p_hasta: hasta })
   ]);
   if (!S.com.lista.length) await cargarComunicados();
-  S.inf.datos = { desde, hasta, malla, marcas, ausencias: ausR.data || [] };
+  S.inf.datos = { desde, hasta, malla, marcas, ausencias: ausR.data || [], permisos: permR.data || [] };
 }
 function calcularInforme() {
   const D = S.inf.datos, T = tol();
@@ -966,11 +1001,15 @@ function calcularInforme() {
   const porDia = {};
   for (const r of D.malla) {
     if (!ids.has(r.persona_id)) continue;
-    const x = persona(r.persona_id), t = turno(r.turno_id), hoy = fechaEn(sede(x.sede_id).zona_horaria);
+    const x = persona(r.persona_id), hoy = fechaEn(sede(x.sede_id).zona_horaria);
+    // Con permiso por horas, la entrada o la salida esperada de ese día se corre según el permiso.
+    const { t, pm, total } = turnoConPermiso(turno(r.turno_id), permisoHoras(D.permisos, x.id, r.fecha));
     if (!t || !t.entrada || r.fecha >= hoy) continue;              // solo días cerrados con horario
     const s2 = st[x.id], dia = r.fecha; porDia[dia] = porDia[dia] || [];
     const aus = D.ausencias.find(a => a.persona_id === x.id && a.desde <= r.fecha && r.fecha <= a.hasta);
     if (aus) { s2.just++; s2.detalle.push({ f: r.fecha, txt: TIPOS[aus.tipo].estado, cls: 'info' }); continue; }
+    if (total) { s2.just++; s2.detalle.push({ f: r.fecha, txt: permisoTxt(pm), cls: 'info' }); continue; }
+    if (pm) s2.detalle.push({ f: r.fecha, txt: permisoTxt(pm) + ' (horario ajustado)', cls: 'info' });
     const mk = marcasDe[x.id + '|' + r.fecha] || {};
     if (mk.entrada == null) { s2.aus++; s2.detalle.push({ f: r.fecha, txt: 'Sin marcar', cls: 'bad' }); continue; }
     s2.dias++;
@@ -1086,12 +1125,13 @@ async function exportarAsistencia(desde, hasta) {
   if (desde > hasta) [desde, hasta] = [hasta, desde];
   const dias = []; for (let f = desde; f <= hasta; f = sumarDias(f, 1)) dias.push(f);
   if (dias.length > 370) throw new Error('El rango puede ser de máximo un año.');
-  const [malla, marcas, ausR] = await Promise.all([
+  const [malla, marcas, ausR, permR] = await Promise.all([
     mallaEfectiva(desde, hasta),
     todas(() => sb.from('marcas').select('persona_id,fecha,tipo,hora').gte('fecha', desde).lte('fecha', hasta).order('fecha').order('persona_id').order('tipo')),
-    sb.rpc('ausencias_aprobadas', { p_desde: desde, p_hasta: hasta })
+    sb.rpc('ausencias_aprobadas', { p_desde: desde, p_hasta: hasta }),
+    sb.rpc('permisos_por_horas', { p_desde: desde, p_hasta: hasta })
   ]);
-  const A = { malla, marcas, ausencias: ausR.data || [] };
+  const A = { malla, marcas, ausencias: ausR.data || [], permisos: (permR && permR.data) || [] };
   const tieneDatos = x => malla.some(r => r.persona_id === x.id) || marcas.some(r => r.persona_id === x.id);
   const gente = S.personas.filter(x => lideraSede(x.sede_id) && marcaAsistencia(x, malla) && (x.activo || tieneDatos(x)))
     .sort((a, b) => a.sede_id - b.sede_id || area(a.area_id).nombre.localeCompare(area(b.area_id).nombre) || a.nombre.localeCompare(b.nombre));
@@ -1102,7 +1142,8 @@ async function exportarAsistencia(desde, hasta) {
   for (const x of gente) for (const f of dias) {
     const { t, m, est } = estadoEn(x, f, A);
     const nov = PASOS.map(p => m[p.k] != null ? evaluar(p.k, m[p.k], t, m) : null).filter(ev => ev && (ev[0] === 'warn' || ev[0] === 'info')).map(ev => ev[1]).join(' · ');
-    const obs = [!x.activo ? 'Cuenta desactivada' : '', sinHorario.includes(x) ? 'Sin horario fijo asignado' : ''].filter(Boolean).join(' · ');
+    const { pm } = estadoEn(x, f, A);
+    const obs = [!x.activo ? 'Cuenta desactivada' : '', sinHorario.includes(x) ? 'Sin horario fijo asignado' : '', pm ? permisoTxt(pm) + ' (horario ajustado)' : ''].filter(Boolean).join(' · ');
     filas.push([f, NDIA[new Date(f + 'T12:00:00Z').getUTCDay()], x.nombre, x.correo, sede(x.sede_id).nombre, area(x.area_id).nombre, t ? t.nombre : 'Sin turno',
       t && t.entrada ? `${hhmm(t.entrada)}–${hhmm(t.salida)}` : '', ...PASOS.map(p => fmt(m[p.k])), est[1], nov, obs]);
   }

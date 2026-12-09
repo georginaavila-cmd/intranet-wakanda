@@ -47,6 +47,15 @@
   DB.perfiles.push({ id: '00000000-0000-0000-0000-000000000902', nombre: 'Dora Gerente Con Horario', correo: 'dora@x.co', sede_id: 1, area_id: 1, rol: 'gerente', es_admin: false, activo: true, acepto_datos: '2026-01-01' });
   for (let i = 1; i <= 10; i++) { const d = new Date(hoy); d.setUTCDate(d.getUTCDate() - i); if (d.getUTCDay() === 0) continue; DB.marcas.push({ persona_id: '00000000-0000-0000-0000-000000000901', fecha: iso(d), tipo: 'entrada', hora: `${iso(d)}T13:05:00Z` }); }
   for (let dd = 1; dd <= 5; dd++) DB.horario_base.push({ persona_id: '00000000-0000-0000-0000-000000000902', dia: dd, turno_id: 1 });
+  // Permisos por horas de prueba.
+  { const nat = '00000000-0000-0000-0000-000000000110', fel = '00000000-0000-0000-0000-000000000120';
+    const habil = k => { const d = new Date(hoy); let n = 0; while (n < k) { d.setUTCDate(d.getUTCDate() - 1); if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) n++; } return iso(d); };
+    const f1 = habil(2), f2 = habil(3);
+    DB.solicitudes.push({ id: 901, persona_id: nat, tipo: 'permiso', desde: f1, hasta: f1, hora_desde: '08:00:00', hora_hasta: '10:00:00', motivo: 'Cita médica', estado: 'aprobada', creado: new Date().toISOString() });
+    const e = DB.marcas.find(m => m.persona_id === nat && m.fecha === f1 && m.tipo === 'entrada'); if (e) e.hora = `${f1}T15:03:00Z`;
+    DB.solicitudes.push({ id: 902, persona_id: fel, tipo: 'permiso', desde: f2, hasta: f2, hora_desde: '08:00:00', hora_hasta: '17:30:00', motivo: 'Diligencia', estado: 'aprobada', creado: new Date().toISOString() });
+    DB.marcas = DB.marcas.filter(m => !(m.persona_id === fel && m.fecha === f2));
+    window.__fechasPrueba = { f1, f2 }; }
   let sesion = null, meta = { debe_cambiar_contrasena: true };
   class Q {
     constructor(t) { this.t = t; this.f = []; this.op = 'select'; this.one = false; }
@@ -120,6 +129,7 @@
         DB.marcas.push({ persona_id: ADMIN, fecha: f, tipo: args.p_tipo, hora: new Date(Date.now() - 3600e3 * (4 - DB.marcas.length)).toISOString() }); return { data: {}, error: null };
       }
       if (fn === 'revisar_solicitud') { const x = DB.solicitudes.find(y => y.id === args.p_id); if (x.persona_id === actual) return { error: { message: 'ERROR: No puedes revisar tus propias solicitudes.' } }; Object.assign(x, { estado: args.p_aprobar ? 'aprobada' : 'rechazada', revisado_por: actual, comentario: args.p_comentario }); return { data: x, error: null }; }
+      if (fn === 'permisos_por_horas') return { data: DB.solicitudes.filter(x => x.estado === 'aprobada' && x.hora_desde && x.desde <= args.p_hasta && x.hasta >= args.p_desde), error: null };
       if (fn === 'ausencias_aprobadas') return { data: DB.solicitudes.filter(x => x.estado === 'aprobada' && !x.hora_desde && x.desde <= args.p_hasta && x.hasta >= args.p_desde), error: null };
       return { error: { message: 'rpc desconocida' } };
   };
