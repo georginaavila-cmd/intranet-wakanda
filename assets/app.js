@@ -940,6 +940,7 @@ async function enviarSolicitud(f) {
   if (hasta < desde) { toast('La fecha "hasta" no puede ser antes de "desde".'); return; }
   const hd = f.querySelector('#sHd')?.value || '', hh = f.querySelector('#sHh')?.value || '';
   if ((hd && !hh) || (!hd && hh)) { toast('Completa las dos horas del permiso o deja ambas vacías.'); return; }
+  if (hd && hh && hh <= hd) { toast('La hora "hasta" debe ser después de la hora "desde" (por ejemplo, de 07:00 a 08:30). Revisa si elegiste a. m. o p. m.'); return; }
   const nueva = await q(sb.from('solicitudes').insert({ persona_id: P().id, tipo: S.sol.tipo, desde, hasta, hora_desde: hd || null, hora_hasta: hh || null,
     motivo: f.querySelector('#sMot').value.trim() || null }).select('id').single());
   const fallidos = [];
