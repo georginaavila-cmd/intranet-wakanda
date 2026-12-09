@@ -191,3 +191,5 @@ table.malla select.shift { min-width: 92px; max-width: 220px; text-align-last: l
 .ofi-control input.tname { max-width: 240px; }
 .ofi-auto { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fff; }
 .ofi-auto > div { flex: 1; min-width: 240px; } .ofi-auto b { color: var(--navy); } .ofi-auto p { margin: 2px 0 0; }
+.perm label.marca-j { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-2); margin-top: 6px; white-space: nowrap; cursor: pointer; }
+.perm label.marca-j input { accent-color: var(--teal); }

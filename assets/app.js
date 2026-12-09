@@ -142,7 +142,8 @@ const editaMalla = sedeId => lideraSede(sedeId) || P().rol === 'supervisor';
 // Quien marca asistencia: todos menos la gerencia (no marca y no debe afectar los indicadores).
 // Quién cuenta en asistencia e informes: todos menos la gerencia que no tiene horario.
 // Si a alguien con rol gerente se le asigna horario (fijo o en la malla), sí se le controla la asistencia.
-const marcaAsistencia = (x, malla) => x.rol !== 'gerente' || (malla || []).some(r => r.persona_id === x.id);
+// Quien tiene apagado "Marca jornada" (p. ej. comerciales de calle) nunca cuenta, aunque tenga horario.
+const marcaAsistencia = (x, malla) => x.marca_jornada !== false && (x.rol !== 'gerente' || (malla || []).some(r => r.persona_id === x.id));
 const esLider = () => esGerencia() || P().rol === 'directora';
 const lideraSede = sedeId => esGerencia() || (P().rol === 'directora' && P().sede_id === sedeId);
 const sede = id => S.sedes.find(s => s.id === id) || { nombre: '—', zona_horaria: 'America/Bogota' };
@@ -218,7 +219,7 @@ async function cargarUsuario(user) {
     if (!perfil || !perfil.activo) { S.pantalla = 'sinperfil'; render(); return; }
     if (user.user_metadata && user.user_metadata.debe_cambiar_contrasena) { S.pantalla = 'clave'; render(); return; }
     if (!perfil.acepto_datos) { S.pantalla = 'datos'; render(); return; }
-    S.personas = await q(sb.from('perfiles').select('id,nombre,correo,sede_id,area_id,rol,es_admin,activo').order('nombre'));
+    S.personas = await q(sb.from('perfiles').select('id,nombre,correo,sede_id,area_id,rol,es_admin,activo,marca_jornada').order('nombre'));
     await contarTareas();
     S.pantalla = 'app'; S.view = 'inicio';
     await cargarInicio(); render();
@@ -341,6 +342,7 @@ function guiaView() {
       <p><b>Solicitudes.</b> En <b>Solicitudes</b> activas o apagas el módulo para todo el equipo y asignas los <b>revisores</b>: quién puede ver, aprobar y rechazar, por sede y por tipo (por ejemplo, contabilidad para incapacidades). Las directoras solo revisan si las asignas. Nadie aprueba sus propias solicitudes.</p>
       <p><b>Seguridad de la marcación.</b> En el menú de tu nombre, <b>Seguridad de la marcación</b>: registra la IP de la oficina (control 1, evita marcar desde la casa o con datos del celular) y autoriza cada computador de la oficina (control 2, evita marcar con el celular aunque esté en el Wi-Fi). Activa los controles cuando todo esté registrado. Si cambia la IP de la oficina, allí mismo verás el aviso y podrás registrar la nueva con un clic.</p>
       <p><b>Almuerzo y permisos en los cálculos.</b> El almuerzo se mide desde la hora real en que la persona marca la salida a almorzar, aunque salga antes o después de lo que dice su horario: debe volver dentro del tiempo de almuerzo de su turno (más la tolerancia). Los permisos por horas aprobados corren la hora esperada: si el permiso cubre el inicio del turno, se espera la entrada al terminar el permiso; si cubre el final, la salida al empezar; si cubre toda la jornada, el día cuenta como permiso.</p>
+      <p><b>Personas que no marcan jornada.</b> En <b>Equipo</b>, apaga <b>Marca jornada</b> a quien trabaja fuera de la oficina (por ejemplo, comerciales de calle). Sigue usando la intranet, pero no ve el pase de jornada ni aparece en asistencia, informes, el Excel ni los indicadores.</p>
       <p><b>Asistencia a Excel.</b> En <b>Asistencia</b>, el botón <b>Exportar a Excel</b> pide un rango de fechas (o <b>Este mes</b> / <b>Mes pasado</b>) y descarga una fila por persona y por día con turno, horas, estado y novedades. Incluye a todos los colaboradores, también a quien no tiene horario fijo (sale como "Sin turno"), y verifica que no falte ninguno. Las personas con rol gerente solo aparecen si tienen horario asignado.</p>
       <p><b>Informes.</b> Ves ambas sedes o una sola, con los indicadores del mes, la gráfica por día, el ranking de llegadas tarde y la confirmación de comunicados.</p>` },
     { id: 'g-proyectos', t: 'Proyectos (tablero de gerencia)', si: esGerencia(), html: `
@@ -445,6 +447,9 @@ function inicioView() {
 }
 function paseView() {
   const p = P(), tz = miTz();
+  if (p.marca_jornada === false) return `<section class="card pass" aria-label="Pase de jornada"><div class="pass-body"><div class="away"><span class="sq">${ico('compass')}</span><div>
+      <span class="chip info">Sin marcación</span><h2 style="font-size:24px;margin-top:8px">No tienes que <em>marcar jornada</em></h2>
+      <p style="margin:6px 0 0;color:var(--ink-2)">Por tu trabajo fuera de la oficina, tu asistencia no se registra en la intranet. Usa las herramientas, comunicados y solicitudes como siempre.</p></div></div></div></section>`;
   const { t, pm, total } = turnoConPermiso(S.hoy.malla ? turno(S.hoy.malla.turno_id) : null, permisoHoras((S.sol.lista || []).filter(x => x.persona_id === p.id), p.id, S.hoy.fecha));
   const m = Object.fromEntries(S.hoy.marcas.map(x => [x.tipo, toMin(horaEn(tz, new Date(x.hora)))]));
   const [hh, mm] = horaEn(tz).split(':');
@@ -1206,7 +1211,8 @@ function equipoView() {
         <td><select data-perfil="${x.id}|sede_id" aria-label="Sede de ${esc(x.nombre)}" ${ed ? '' : 'disabled'}>${opt(S.sedes, x.sede_id)}</select></td>
         <td><select data-perfil="${x.id}|area_id" aria-label="Área de ${esc(x.nombre)}" ${ed || (yo && P().es_admin) ? '' : 'disabled'}>${opt(S.areas, x.area_id)}</select></td>
         <td><select data-perfil="${x.id}|rol" aria-label="Rol de ${esc(x.nombre)}" ${!yo && P().es_admin ? '' : 'disabled'}>${Object.entries(ROLES).map(([r, l]) => `<option value="${r}" ${x.rol === r ? 'selected' : ''}>${l}</option>`).join('')}</select>${x.es_admin ? '<div class="hint">Administración</div>' : x.rol === 'supervisor' ? '<div class="hint">Crea cuentas</div>' : ''}</td>
-        <td><span class="chip ${x.activo ? 'ok' : 'mute'}">${x.activo ? 'Activa' : 'Desactivada'}</span></td>
+        <td><span class="chip ${x.activo ? 'ok' : 'mute'}">${x.activo ? 'Activa' : 'Desactivada'}</span>
+          <label class="check marca-j" title="Apágalo para quien no marca horario (por ejemplo, trabaja en la calle): no aparece en asistencia ni en los indicadores."><input type="checkbox" data-marcajornada="${x.id}" ${x.marca_jornada !== false ? 'checked' : ''} ${ed || (yo && P().es_admin) ? '' : 'disabled'}> Marca jornada</label></td>
         <td class="acc">${yo ? '<span class="hint">Tu cuenta</span>' : !ed ? '<span class="hint">Solo administración</span>' : `<button class="btn ghost sm" type="button" data-editar-persona="${x.id}">Editar</button>
           <button class="btn ghost sm" type="button" data-restablecer="${x.id}">Nueva contraseña</button>
           <button class="btn sm ${x.activo ? 'danger' : 'ghost'}" type="button" data-activar="${x.id}|${x.activo ? 'desactivar' : 'reactivar'}">${x.activo ? 'Desactivar' : 'Reactivar'}</button>
@@ -1219,7 +1225,7 @@ async function funcionCuentas(cuerpo) {
   if (data && data.error) throw new Error(data.error);
   return data;
 }
-async function recargarPersonas() { S.personas = await q(sb.from('perfiles').select('id,nombre,correo,sede_id,area_id,rol,es_admin,activo').order('nombre')); }
+async function recargarPersonas() { S.personas = await q(sb.from('perfiles').select('id,nombre,correo,sede_id,area_id,rol,es_admin,activo,marca_jornada').order('nombre')); }
 
 /* ── Proyectos: tablero tipo kanban (solo gerencia) ── */
 // Cuántas tarjetas tiene la persona (para mostrar Mis tareas) y cuántas están vencidas (alerta roja).
@@ -2051,6 +2057,11 @@ document.addEventListener('change', async e => {
       await q(sb.from('turnos').update({ [campo]: v }).eq('id', Number(id)));
       S.turnos = await q(sb.from('turnos').select('*').order('sede_id').order('id'));
       render(); toast('Turno actualizado. La malla y la asistencia ya usan el nuevo horario.'); return;
+    }
+    if (el.dataset.marcajornada) {
+      const x = persona(el.dataset.marcajornada), on = el.checked;
+      await q(sb.from('perfiles').update({ marca_jornada: on }).eq('id', x.id));
+      await recargarPersonas(); render(); toast(on ? `${x.nombre} vuelve a contar en asistencia e indicadores.` : `${x.nombre} ya no cuenta en asistencia ni en los indicadores. Sigue usando la intranet.`); return;
     }
     if (el.dataset.perfil) {
       const [id, campo] = el.dataset.perfil.split('|'), v = campo === 'rol' ? el.value : Number(el.value);

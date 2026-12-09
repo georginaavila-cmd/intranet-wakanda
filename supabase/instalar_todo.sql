@@ -1254,3 +1254,8 @@ grant execute on function permisos_por_horas(date, date) to authenticated, servi
 -- Intranet · un permiso por horas debe terminar después de empezar (evita confundir a. m. y p. m.).
 alter table solicitudes add constraint solicitudes_horas_validas
   check ((hora_desde is null and hora_hasta is null) or (hora_desde is not null and hora_hasta is not null and hora_hasta > hora_desde));
+
+-- ═══ 022_marca_jornada ═══
+-- Intranet · personas que no marcan jornada (por ejemplo, comerciales que trabajan en la calle).
+-- Siguen usando la intranet, pero no aparecen en asistencia, informes ni indicadores.
+alter table perfiles add column marca_jornada boolean not null default true;
