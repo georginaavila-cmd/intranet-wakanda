@@ -558,11 +558,21 @@ function mallaView() {
   return `<div class="hello"><div><div class="eyebrow">Intranet · malla de horarios</div><h1>Malla de <em>horarios</em></h1><p>${ayuda}</p></div></div>
     <div class="toolbar">${tabs}<span style="flex:1"></span>${sedeSel}</div>${cuerpo}`;
 }
+// Lista para sumar a la malla a cualquier persona activa que hoy no está: sin horario, o con "Marca jornada" apagado.
+function agregarAMallaView(enMalla) {
+  if (!(editaMalla(P().sede_id) || P().rol === 'supervisor')) return '';
+  const fuera = S.personas.filter(x => x.activo && editaMalla(x.sede_id) && (S.malla.sede === 0 || x.sede_id === S.malla.sede) && !enMalla.includes(x))
+    .sort((a, b) => (a.marca_jornada === false) - (b.marca_jornada === false) || (a.rol === 'gerente') - (b.rol === 'gerente') || a.nombre.localeCompare(b.nombre));
+  if (!fuera.length) return '';
+  const etq = x => x.marca_jornada === false ? ' — no marca jornada' : x.rol === 'gerente' ? ' — gerencia' : ' — sin horario';
+  return `<div class="toolbar agregar-malla" style="margin:0 0 12px"><label for="mAgregar" class="hint" style="font-weight:600;color:var(--navy)">${ico('plus')} Agregar a la malla:</label>
+    <select id="mAgregar"><option value="">Elige una persona (${fuera.length} fuera de la malla)…</option>${fuera.map(x => `<option value="${x.id}">${esc(x.nombre)}${etq(x)}</option>`).join('')}</select></div>`;
+}
 function semanaMallaView() {
   const lunes = S.malla.lunes, hoy = fechaEn(miTz());
   // Solo quien tiene horario esa semana (horario fijo o cambios puntuales); así la malla no se llena de filas vacías.
   const base = S.personas.filter(x => x.activo && x.marca_jornada !== false && (S.malla.sede === 0 || x.sede_id === S.malla.sede));
-  const gente = base.filter(x => S.malla.filas.some(y => y.persona_id === x.id)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const gente = base.filter(x => S.malla.filas.some(y => y.persona_id === x.id) || (S.malla.agregados || []).includes(x.id)).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const sinHorario = base.filter(x => !gente.includes(x) && x.rol !== 'gerente').sort((a, b) => a.nombre.localeCompare(b.nombre));
   const usados = [];
   const fila = x => `<tr>${personaTd(x)}${DIAS.map((_, i) => {
@@ -573,12 +583,12 @@ function semanaMallaView() {
       opciones: S.turnos.filter(y => y.sede_id === x.sede_id && y.activo), vacio: tieneFijo ? (r && r.cambio ? '↺ Volver al horario fijo' : '—') : '—' })}</td>`;
   }).join('')}</tr>`;
   const filas = porArea(gente, fila, 7);
-  return `<div class="weeknav" style="margin-bottom:14px"><button class="btn ghost sm" type="button" data-semana="-7">‹ Anterior</button><b>${esc(fechaCorta(lunes))} – ${esc(fechaCorta(sumarDias(lunes, 5)))}</b><button class="btn ghost sm" type="button" data-semana="7">Siguiente ›</button>
+  return `${agregarAMallaView(gente)}<div class="weeknav" style="margin-bottom:14px"><button class="btn ghost sm" type="button" data-semana="-7">‹ Anterior</button><b>${esc(fechaCorta(lunes))} – ${esc(fechaCorta(sumarDias(lunes, 5)))}</b><button class="btn ghost sm" type="button" data-semana="7">Siguiente ›</button>
       ${lunes !== lunesDe(hoy) ? '<button class="btn ghost sm" type="button" data-semana="0">Esta semana</button>' : ''}</div>
     <div class="card tablewrap"><table class="malla"><thead><tr><th>Persona</th>${DIAS.map((d, i) => { const f = sumarDias(lunes, i); return `<th class="${f === hoy ? 'today' : ''}">${d} ${Number(f.slice(8))}</th>`; }).join('')}</tr></thead>
       <tbody>${filas || '<tr><td colspan="7" class="vacio">No hay personas en esta sede todavía.</td></tr>'}</tbody></table></div>
     ${leyendaTurnos(usados)}
-    ${sinHorario.length ? `<p class="hint" style="margin:6px 0 0">Sin horario asignado (no aparecen en la malla): ${sinHorario.map(x => esc(x.nombre)).join(', ')}.${editaMalla(P().sede_id) || P().rol === 'supervisor' ? ' Asígnalo en <b>Horario fijo</b> → <b>Agregar persona</b>.' : ''}</p>` : ''}
+    ${sinHorario.length ? `<p class="hint" style="margin:6px 0 0">Sin horario asignado (no aparecen en la malla): ${sinHorario.map(x => esc(x.nombre)).join(', ')}.${editaMalla(P().sede_id) || P().rol === 'supervisor' ? ' Súmalos con <b>Agregar a la malla</b>, arriba.' : ''}</p>` : ''}
     ${editaMalla(P().sede_id) || P().rol === 'supervisor' ? '<p class="hint" style="margin:6px 0 0">Las celdas con borde verde son cambios puntuales de ese día. Para quitarlos, tócalas y elige "Volver al horario fijo".</p>' : ''}`;
 }
 function horarioFijoView() {
@@ -586,7 +596,6 @@ function horarioFijoView() {
   // Solo quien tiene horario fijo, más las personas que se acaban de agregar para asignarles uno.
   const agregados = S.malla.agregados || [];
   const gente = todos.filter(x => S.malla.base.some(b => b.persona_id === x.id) || agregados.includes(x.id)).sort((a, b) => a.nombre.localeCompare(b.nombre));
-  const libres = todos.filter(x => !gente.includes(x)).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const usados = [];
   const fila = x => `<tr>${personaTd(x)}${[1, 2, 3, 4, 5, 6].map(d => {
     const b = S.malla.base.find(y => y.persona_id === x.id && y.dia === d), t = b ? turno(b.turno_id) : null;
@@ -594,8 +603,7 @@ function horarioFijoView() {
     return `<td>${celdaTurno({ clave: `b|${x.id}|${d}`, t: t || (S.malla.base.some(y => y.persona_id === x.id) ? { nombre: 'Descanso', codigo: 'D' } : null), edita: true,
       opciones: S.turnos.filter(y => y.sede_id === x.sede_id && y.activo && y.entrada), vacio: 'Descanso' })}</td>`;
   }).join('')}</tr>`;
-  const agregar = libres.length ? `<div class="toolbar" style="margin:0 0 12px"><select id="mAgregar" aria-label="Persona sin horario"><option value="">Agregar persona al horario fijo…</option>${libres.map(x => `<option value="${x.id}">${esc(x.nombre)}${x.rol === 'gerente' ? ' (gerencia)' : ''}</option>`).join('')}</select>
-      <span class="hint">${libres.length} ${libres.length === 1 ? 'persona sin' : 'personas sin'} horario fijo. Elige una y asígnale el turno de cada día.</span></div>` : '';
+  const agregar = agregarAMallaView(gente);
   return `${agregar}<div class="card tablewrap"><table class="malla"><thead><tr><th>Persona</th>${DIAS.map(d => `<th>${d}</th>`).join('')}</tr></thead>
     <tbody>${porArea(gente, fila, 7) || '<tr><td colspan="7" class="vacio">No hay personas con horario fijo.</td></tr>'}</tbody></table></div>${leyendaTurnos(usados)}`;
 }
@@ -1978,7 +1986,16 @@ document.addEventListener('change', async e => {
       await pjGuardar('proyectos', S.pj.editProyecto, { [campo]: v }); return;
     }
     if (el.id === 'pjFiltroResp') { S.pj.filtroResp = el.value; render(); return; }
-    if (el.id === 'mAgregar') { if (el.value) { S.malla.agregados = [...(S.malla.agregados || []), el.value]; render(); toast('Asígnale el turno de cada día tocando las celdas de su fila.'); } return; }
+    if (el.id === 'mAgregar') {
+      const x = persona(el.value); if (!x) return;
+      if (x.marca_jornada === false) {
+        if (!confirm(`${x.nombre} tiene apagado "Marca jornada": hoy no marca ni cuenta en asistencia. Si lo agregas a la malla, vuelve a marcar y a contar en asistencia e indicadores. ¿Agregarlo?`)) { el.value = ''; return; }
+        try { await q(sb.from('perfiles').update({ marca_jornada: true }).eq('id', x.id)); await recargarPersonas(); }
+        catch (err) { el.value = ''; toast('No se pudo: solo la administración o un supervisor puede volver a activar "Marca jornada".'); return; }
+      }
+      S.malla.agregados = [...(S.malla.agregados || []), x.id]; S.malla.vista = 'fijo'; render();
+      toast(`${x.nombre.split(' ')[0]} quedó en la malla. Asígnale el turno de cada día tocando las celdas de su fila.`); return;
+    }
     if (el.id === 'pjFiltroPj') { S.pj.filtroPj = el.value; render(); return; }
     if (el.id === 'pjResp') { const x = document.getElementById('pjRespExt'); x.hidden = el.value !== '__ext'; if (!x.hidden) x.focus(); return; }
     if (el.dataset.celda) {
