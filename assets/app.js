@@ -342,7 +342,7 @@ function guiaView() {
       <p><b>Solicitudes.</b> En <b>Solicitudes</b> activas o apagas el módulo para todo el equipo y asignas los <b>revisores</b>: quién puede ver, aprobar y rechazar, por sede y por tipo (por ejemplo, contabilidad para incapacidades). Las directoras solo revisan si las asignas. Nadie aprueba sus propias solicitudes.</p>
       <p><b>Seguridad de la marcación.</b> En el menú de tu nombre, <b>Seguridad de la marcación</b>: registra la IP de la oficina (control 1, evita marcar desde la casa o con datos del celular) y autoriza cada computador de la oficina (control 2, evita marcar con el celular aunque esté en el Wi-Fi). Activa los controles cuando todo esté registrado. Si cambia la IP de la oficina, allí mismo verás el aviso y podrás registrar la nueva con un clic.</p>
       <p><b>Almuerzo y permisos en los cálculos.</b> El almuerzo se mide desde la hora real en que la persona marca la salida a almorzar, aunque salga antes o después de lo que dice su horario: debe volver dentro del tiempo de almuerzo de su turno (más la tolerancia). Los permisos por horas aprobados corren la hora esperada: si el permiso cubre el inicio del turno, se espera la entrada al terminar el permiso; si cubre el final, la salida al empezar; si cubre toda la jornada, el día cuenta como permiso.</p>
-      <p><b>Personas que no marcan jornada.</b> En <b>Equipo</b>, apaga <b>Marca jornada</b> a quien trabaja fuera de la oficina (por ejemplo, comerciales de calle). Sigue usando la intranet, pero no ve el pase de jornada ni aparece en asistencia, informes, el Excel ni los indicadores.</p>
+      <p><b>Personas que no marcan jornada.</b> En <b>Equipo</b>, apaga <b>Marca jornada</b> a quien trabaja fuera de la oficina (por ejemplo, comerciales de calle). Sigue usando la intranet, pero no ve el pase de jornada ni aparece en la malla de horarios, asistencia, informes, el Excel ni los indicadores.</p>
       <p><b>Asistencia a Excel.</b> En <b>Asistencia</b>, el botón <b>Exportar a Excel</b> pide un rango de fechas (o <b>Este mes</b> / <b>Mes pasado</b>) y descarga una fila por persona y por día con turno, horas, estado y novedades. Incluye a todos los colaboradores, también a quien no tiene horario fijo (sale como "Sin turno"), y verifica que no falte ninguno. Las personas con rol gerente solo aparecen si tienen horario asignado.</p>
       <p><b>Informes.</b> Ves ambas sedes o una sola, con los indicadores del mes, la gráfica por día, el ranking de llegadas tarde y la confirmación de comunicados.</p>` },
     { id: 'g-proyectos', t: 'Proyectos (tablero de gerencia)', si: esGerencia(), html: `
@@ -443,7 +443,7 @@ function inicioView() {
     ${alertaVencidas()}${alertaNuevas()}${alertaComentarios()}${avisoLectura()}
     <div class="grid-home"><div class="col">${paseView()}
       <section><div class="sec-h"><h2>Herramientas</h2><span class="hint">Se abren en una pestaña nueva</span></div>${herramientasView()}</section></div>
-      <div class="col">${comunicadosMini()}${moduloSol() ? misSolicitudesMini() : ''}${semanaView()}</div></div>`;
+      <div class="col">${comunicadosMini()}${moduloSol() ? misSolicitudesMini() : ''}${P().marca_jornada === false ? '' : semanaView()}</div></div>`;
 }
 function paseView() {
   const p = P(), tz = miTz();
@@ -560,7 +560,7 @@ function mallaView() {
 }
 function semanaMallaView() {
   const lunes = S.malla.lunes, hoy = fechaEn(miTz());
-  const gente = S.personas.filter(x => x.activo && (S.malla.sede === 0 || x.sede_id === S.malla.sede)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const gente = S.personas.filter(x => x.activo && x.marca_jornada !== false && (S.malla.sede === 0 || x.sede_id === S.malla.sede)).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const usados = [];
   const fila = x => `<tr>${personaTd(x)}${DIAS.map((_, i) => {
     const f = sumarDias(lunes, i), r = S.malla.filas.find(y => y.persona_id === x.id && y.fecha === f), t = r ? turno(r.turno_id) : null;
@@ -578,7 +578,7 @@ function semanaMallaView() {
     ${editaMalla(P().sede_id) || P().rol === 'supervisor' ? '<p class="hint" style="margin:6px 0 0">Las celdas con borde verde son cambios puntuales de ese día. Para quitarlos, tócalas y elige "Volver al horario fijo".</p>' : ''}`;
 }
 function horarioFijoView() {
-  const gente = S.personas.filter(x => x.activo && editaMalla(x.sede_id) && (S.malla.sede === 0 || x.sede_id === S.malla.sede)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const gente = S.personas.filter(x => x.activo && x.marca_jornada !== false && editaMalla(x.sede_id) && (S.malla.sede === 0 || x.sede_id === S.malla.sede)).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const usados = [];
   const fila = x => `<tr>${personaTd(x)}${[1, 2, 3, 4, 5, 6].map(d => {
     const b = S.malla.base.find(y => y.persona_id === x.id && y.dia === d), t = b ? turno(b.turno_id) : null;
