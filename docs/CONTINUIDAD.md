@@ -34,6 +34,7 @@ Intranet del equipo de una agencia de viajes con dos sedes (Colombia y Repúblic
 | Base de datos, archivos y funciones | Supabase, proyecto `tlppvxbusfocsgqppnbr` (región East US). URL `https://tlppvxbusfocsgqppnbr.supabase.co` |
 | Llave pública (va en la página, es segura) | `assets/config.js` (`sb_publishable_…`) |
 | Llave secreta / contraseña de la base | **Nunca** en el código ni en un chat. Solo en el panel de Supabase |
+| **Lista de pendientes** (estado, responsable, fechas) | Repositorio **privado** `georginaavila-cmd/proyectos`, rama `claude/happy-keller-hdui7k`, archivo `intranet/PENDIENTES.md`. Actualizarla al cerrar o abrir un pendiente |
 | Bitácora operativa privada (personas, roles, IP, computadores, cambios hechos a datos) | Repositorio **privado** `georginaavila-cmd/proyectos`, rama `claude/happy-keller-hdui7k`, archivo `intranet/BITACORA_OPERATIVA.md` |
 | Decisiones iniciales y prototipo | Repositorio privado `proyectos`, carpeta `intranet/` (`DECISIONES.md`, `prototipo/`) |
 | Sistema de diseño de la marca | Repositorio privado `proyectos`, carpeta `referencia/sistema-diseno/` |
@@ -173,7 +174,7 @@ Usuarios simulados (contraseña `clave1234`): la administradora (primer ingreso 
 - La seguridad real está en RLS y en las funciones; la interfaz solo decide qué mostrar.
 - Nunca borrar cuentas con historial: se desactivan (`eliminar` en `crear-usuario` lo impide si hay marcas, solicitudes o comunicados).
 
-## 9. Pendientes conocidos (ver detalle en la bitácora privada)
+## 9. Pendientes conocidos (la lista viva está en `proyectos/intranet/PENDIENTES.md`)
 
 - **IP de la oficina cambiante:** el proveedor la cambia con frecuencia (varias veces en noviembre y diciembre). El control 1 está apagado; el control 2 está encendido y la IP automática la va aprendiendo. Recomendación: pedir IP fija antes de encender el control 1.
 - **Correos de Proyectos** en pausa: para activarlos hay que configurar `RESEND_API_KEY` o `SMTP_USUARIO`/`SMTP_CLAVE` (+ `CORREO_REMITENTE`) en los secretos de Edge Functions y volver a programar `cron.schedule('avisos-tareas-vencidas', …)` (ver 014).
@@ -185,4 +186,4 @@ Usuarios simulados (contraseña `clave1234`): la administradora (primer ingreso 
 
 Pega algo así al empezar:
 
-> Vamos a continuar con la intranet de Wakanda Travel. Lee primero `docs/CONTINUIDAD.md` y `docs/BITACORA.md` del repositorio `georginaavila-cmd/intranet-wakanda`, y `intranet/BITACORA_OPERATIVA.md` del repositorio privado `georginaavila-cmd/proyectos` (rama `claude/happy-keller-hdui7k`). Supabase: proyecto `tlppvxbusfocsgqppnbr`, se maneja con la conexión Composio. Publica en `main` subiendo la versión `?v=` de `index.html`. Todo en español.
+> Vamos a continuar con la intranet de Wakanda Travel. Lee primero `docs/CONTINUIDAD.md` y `docs/BITACORA.md` del repositorio `georginaavila-cmd/intranet-wakanda`, y `intranet/BITACORA_OPERATIVA.md` e `intranet/PENDIENTES.md` del repositorio privado `georginaavila-cmd/proyectos` (rama `claude/happy-keller-hdui7k`). Supabase: proyecto `tlppvxbusfocsgqppnbr`, se maneja con la conexión Composio. Publica en `main` subiendo la versión `?v=` de `index.html`. Todo en español.
