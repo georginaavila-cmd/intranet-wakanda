@@ -59,6 +59,33 @@ Intranet del equipo de una agencia de viajes con dos sedes (Colombia y Repúblic
 | `pruebas/demo.html` + `pruebas/supabase-simulado.js` | La intranet con un Supabase simulado en memoria para probar la interfaz sin conexión |
 | `docs/` | Esta guía y la bitácora |
 
+## 3 bis. Mapa rápido: dónde se edita cada pestaña
+
+Todo está en `assets/app.js` (estilos en `assets/app.css`). Buscar por nombre de función con `grep -n "function nombre" assets/app.js` (los números de línea cambian).
+
+| Pestaña / pantalla | Carga los datos | Dibuja la pantalla | Tablas de Supabase |
+|---|---|---|---|
+| Menú, pestañas, permisos de cada pestaña | `cargarUsuario` (arranque) | `appView` (lista `tabs`), mapa `vistas`, `ir(view)` | `perfiles`, `sedes`, `areas`, `turnos`, `herramientas`, `configuracion` |
+| Acceso, cambio de contraseña, datos personales | — | `loginView`, `claveView`, `datosView` | Auth |
+| Inicio (pase de jornada, herramientas, "Tu semana", avisos) | `cargarInicio` | `inicioView`, `paseView`, `herramientasView`, `semanaView`; avisos `alertaVencidas`, `alertaNuevas`, `alertaComentarios`, `avisoLectura` | `marcas` (vía `marcar()`), `herramientas` |
+| Malla (Semana, Horario fijo, Turnos) | `cargarMalla` | `mallaView`, `semanaMallaView`, `horarioFijoView`, `turnosView`, `agregarAMallaView` | `horario_base`, `malla` (cambios), `turnos`, función `malla_efectiva` |
+| Comunicados | `cargarComunicados` | `comunicadosView`, `notaView`, `lightboxView` | `comunicados`, `comunicado_imagenes`, `comunicado_lecturas`, bucket `comunicados` |
+| Asistencia (+ Excel por rango) | `cargarAsistencia` | `asistenciaView`, `estadoEn`, `exportarAsistenciaView`, `exportarAsistencia` | `marcas`, `malla_efectiva`, `ausencias_aprobadas`, `permisos_por_horas` |
+| Informes | `cargarInforme` | `informesView`, `calcularInforme`, `exportarInforme` | igual que Asistencia + `comunicado_lecturas` |
+| Solicitudes | `cargarSolicitudes` | `solicitudesView`, `solFormView`, `revisoresView`, `enviarSolicitud` | `solicitudes`, `solicitud_adjuntos`, `revisores`, bucket `soportes`, `revisar_solicitud()` |
+| Equipo (cuentas) | `recargarPersonas` | `equipoView`; acciones con `funcionCuentas` → Edge Function `crear-usuario` | `perfiles`, Auth |
+| Proyectos / Mis tareas | `cargarProyectos` | `proyectosView`, `listaProyectosView`, `tableroView`, `misTareasView`, `modalTarjetaView`, `modalProyectoView` | `proyectos`, `tareas`, `tarea_items`, `tarea_comentarios`, `tarea_lecturas` |
+| Seguridad de la marcación (Oficina) | `cargarOficina` | `oficinaView` | `sedes.ips_oficina`, `equipos_autorizados`, `marcas_bloqueadas`, `ips_cambios`, `configuracion` |
+| Guía de uso | — | `guiaView` (lista `partes`, una sección por rol con `si:`) | — |
+
+Reglas de cálculo compartidas: `evaluar` (llegada tarde, almuerzo, salida), `turnoConPermiso` y `permisoHoras` (permisos por horas), `regresoEsperado` (almuerzo), `marcaAsistencia` (quién cuenta), `tol()` (tolerancias), `PASOS` (las cuatro marcas), `ROLES`, `esGerencia`, `lideraSede`, `editaMalla`, `gestionaCuentas`, `puedeTocarCuenta`.
+
+Eventos: un solo listener por tipo en `document`: `submit` (formularios por `id`), `click` (botones por `data-*` o `data-accion`), `change` (selects, casillas, interruptores), `input` (buscadores, deslizadores), `keydown` (Escape cierra), `focusout` (celdas de la malla). Para agregar una acción: poner `data-algo` en el botón y un `if (b.dataset.algo)` en el listener de `click`.
+
+Estado global: objeto `S` (por ejemplo `S.malla`, `S.asistencia`, `S.inf`, `S.sol`, `S.equipo`, `S.pj`, `S.ofi`, `S.config`, `S.personas`). Tras cambiar datos: recargar con la función `cargar…` de la pestaña y llamar `render()`.
+
+**Cambios de datos sin tocar código** (nombres de turnos, herramientas de Inicio, tolerancias, meta de puntualidad, roles, IP, etc.): casi todo se hace desde la propia intranet (Malla → Turnos, Equipo, Solicitudes, Oficina). Lo que no tiene pantalla (herramientas de Inicio, `tolerancias`, `meta_puntualidad`) se cambia con SQL en las tablas `herramientas` y `configuracion`.
+
 ## 4. Cómo se publica un cambio
 
 1. Editar `assets/app.js` / `assets/app.css` (y la migración si hay cambio de base de datos).
