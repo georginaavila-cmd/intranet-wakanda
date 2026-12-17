@@ -1,7 +1,7 @@
 # Guía de continuidad · Intranet Wakanda Travel
 
 Este documento permite retomar el trabajo en un chat nuevo sin perder contexto. Léelo completo antes de cambiar algo.
-El historial detallado de lo construido está en [`BITACORA.md`](BITACORA.md). Los datos operativos con nombres de personas,
+El historial detallado de lo construido está en [`BITACORA.md`](BITACORA.md). La documentación funcional completa (herramientas, accesos, roles y cada módulo) está en [`DOCUMENTACION_COMPLETA.md`](DOCUMENTACION_COMPLETA.md). Los datos operativos con nombres de personas,
 correos e IP están en una bitácora **privada** (ver "Dónde está cada cosa"), porque este repositorio es **público**.
 
 Última actualización: 17 de diciembre de 2026 (versión publicada `20261209f`, commit `e67b861`).

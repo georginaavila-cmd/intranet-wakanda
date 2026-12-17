@@ -3,6 +3,7 @@
 Intranet del equipo de Wakanda Travel: pase de jornada (entrada, almuerzo y salida), malla de horarios con horario fijo, turnos, asistencia, comunicados con imágenes y confirmación de lectura, solicitudes de vacaciones, permisos e incapacidades, informes con exportación a Excel, proyectos (kanban), seguridad de la marcación (IP de la oficina y computadores autorizados) y administración de cuentas.
 
 > **Para retomar el trabajo** (por ejemplo, en un chat nuevo): leer [`docs/CONTINUIDAD.md`](docs/CONTINUIDAD.md) y la bitácora [`docs/BITACORA.md`](docs/BITACORA.md).
+> **Documentación completa** (herramientas, accesos, roles, cada módulo, reglas, base de datos, problemas frecuentes): [`docs/DOCUMENTACION_COMPLETA.md`](docs/DOCUMENTACION_COMPLETA.md).
 
 - **Página:** https://georginaavila-cmd.github.io/intranet-wakanda/ (GitHub Pages, rama `main`)
 - **Datos:** Supabase, proyecto `tlppvxbusfocsgqppnbr` (East US). Cuenta dueña: `georgina.avila@wakanda.travel`.
